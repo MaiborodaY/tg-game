@@ -225,7 +225,7 @@ test("bonus curve caps its length, cycles modes, and keeps sprint visibly faster
   }
 });
 
-test("all completed bonus fields remain provisional until cash out", () => {
+test("each completed bonus field is secured before cash out", () => {
   const random = seededRandom(31);
   let state = reachBaseChoice(0, random);
   assert.equal(state.score, 31);
@@ -239,8 +239,8 @@ test("all completed bonus fields remain provisional until cash out", () => {
   ({ state } = completeRound(state));
   assert.equal(state.phase, "choice");
   assert.equal(state.score, 38);
-  assert.equal(state.securedScore, 31);
-  assert.equal(state.bestScore, 31);
+  assert.equal(state.securedScore, 38);
+  assert.equal(state.bestScore, 38);
   assert.equal(gameState.startNextRound(state, random), state);
 
   const cashedOut = gameState.cashOutRun(state);
@@ -250,20 +250,20 @@ test("all completed bonus fields remain provisional until cash out", () => {
   assert.equal(cashedOut.bestScore, 38);
 });
 
-test("losing any bonus field burns the entire provisional bonus", () => {
+test("a failed bonus field loses only its current partial score", () => {
   const random = seededRandom(37);
   let state = reachBaseChoice(0, random);
   state = gameState.startBonusRound(state, random);
   ({ state } = completeRound(state));
   assert.equal(state.score, 38);
-  assert.equal(state.bestScore, 31);
+  assert.equal(state.bestScore, 38);
 
   state = gameState.startBonusRound(state, random);
   state = gameState.markReadyForInput(state);
   const firstExpected = inputStepsForState(state)[0].cellIndex;
   state = gameState.handleCellInput(state, firstExpected).state;
   assert.equal(state.score, 39);
-  assert.equal(state.bestScore, 31);
+  assert.equal(state.bestScore, 38);
 
   state = { ...state, hp: 1 };
   const nextExpected = inputStepsForState(state)[state.inputIndex].cellIndex;
@@ -271,36 +271,39 @@ test("losing any bonus field burns the entire provisional bonus", () => {
   assert.equal(failure.result, "failed");
   assert.equal(failure.state.phase, "failed");
   assert.equal(failure.state.hp, 0);
-  assert.equal(failure.state.score, 31);
-  assert.equal(failure.state.securedScore, 31);
-  assert.equal(failure.state.bestScore, 31);
+  assert.equal(failure.state.score, 38);
+  assert.equal(failure.state.securedScore, 38);
+  assert.equal(failure.state.bestScore, 38);
 });
 
-test("bonus mode can continue through round 50 without raising best before cash out", () => {
+test("completed bonus checkpoints advance score and best from 31 to 38 to 46", () => {
   const random = seededRandom(41);
   let state = reachBaseChoice(0, random);
+  let expectedScore = 31;
 
-  for (let round = 8; round <= 50; round += 1) {
+  for (let round = 8; round <= 9; round += 1) {
     state = gameState.startBonusRound(state, random);
     assert.equal(state.round, round);
     assert.equal(state.phase, "showing");
     const completed = completeRound(state);
     assert.equal(completed.result, "choice");
     state = completed.state;
+    expectedScore += state.sequence.length;
     assert.equal(state.phase, "choice");
-    assert.equal(state.securedScore, 31);
-    assert.equal(state.bestScore, 31);
+    assert.equal(state.score, expectedScore);
+    assert.equal(state.securedScore, expectedScore);
+    assert.equal(state.bestScore, expectedScore);
   }
 
-  assert.equal(state.round, 50);
-  assert.equal(state.sequence.length, 9);
-  assert.equal(state.roundMode, "normal");
-  assert.equal(state.score, 415);
+  assert.equal(state.round, 9);
+  assert.equal(state.sequence.length, 8);
+  assert.equal(state.roundMode, "reverse");
+  assert.equal(state.score, 46);
 
   const cashedOut = gameState.cashOutRun(state);
   assert.equal(cashedOut.phase, "won");
-  assert.equal(cashedOut.score, 415);
-  assert.equal(cashedOut.bestScore, 415);
+  assert.equal(cashedOut.score, 46);
+  assert.equal(cashedOut.bestScore, 46);
 });
 
 test("cash out never lowers an existing best score", () => {

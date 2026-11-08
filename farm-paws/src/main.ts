@@ -19,6 +19,7 @@ import {
   markReadyForInput,
   mockPetXpForScore,
   requiresRoundBriefing,
+  sequenceLengthForRound,
   showDurationForRound,
   startBonusRound,
   startGame,
@@ -399,13 +400,14 @@ function renderGameScreen(): string {
 function renderRiskPanel(): string {
   const firstChoice = state.round === TOTAL_ROUNDS;
   const bonusFields = Math.max(0, state.round - TOTAL_ROUNDS);
-  const pointsAtRisk = bonusPointsAtRisk();
+  const nextPoints = sequenceLengthForRound(state.round + 1);
+  const nextTotal = state.securedScore + nextPoints;
   const title = firstChoice
     ? tr("base_victory_title", { score: state.securedScore })
     : tr("bonus_choice_title", { field: bonusFields });
   const body = firstChoice
     ? tr("base_victory_body", { score: state.securedScore })
-    : tr("bonus_choice_body", { points: pointsAtRisk, secured: state.securedScore });
+    : tr("bonus_choice_body", { secured: state.securedScore });
 
   return `
     <section class="risk-panel">
@@ -413,17 +415,15 @@ function renderRiskPanel(): string {
       <h2>${escapeHtml(title)}</h2>
       <p>${escapeHtml(body)}</p>
       <div class="risk-score-card">
-        <span>${state.score}</span>
-        <small>${escapeHtml(firstChoice
-          ? tr("score_unit")
-          : tr("bonus_at_risk", { points: pointsAtRisk }))}</small>
+        <span data-memory-secured>${escapeHtml(tr("secured_score", { score: state.securedScore }))}</span>
+        <small data-memory-next-goal>${escapeHtml(tr("next_goal", { points: nextPoints, total: nextTotal }))}</small>
       </div>
       <p class="bonus-record-note">${escapeHtml(tr(
         currentRun.mode === "server" ? "cashout_server_note" : "bonus_record_note"
       ))}</p>
       <div class="risk-actions">
         <button class="primary-button" data-action="risk" type="button">
-          ${escapeHtml(tr(firstChoice ? "risk_button" : "risk_again_button"))}
+          ${escapeHtml(tr(firstChoice ? "risk_button" : "risk_again_button", { points: nextPoints, total: nextTotal }))}
         </button>
         <button class="secondary-button" data-action="cashout" type="button">
           ${escapeHtml(tr("cashout_button", { score: state.score }))}
@@ -484,7 +484,7 @@ function renderRoundBriefing(): string {
 function renderResultPanel(): string {
   const won = state.phase === "won";
   const bonusRun = state.round > TOTAL_ROUNDS;
-  const bonusFields = Math.max(0, state.round - TOTAL_ROUNDS);
+  const bonusFields = Math.max(0, state.round - TOTAL_ROUNDS - (won ? 0 : 1));
   const shouldRetryFinish = currentRun.mode === "server"
     && finishResult?.mode === "server"
     && !finishResult.ok;
@@ -496,15 +496,15 @@ function renderResultPanel(): string {
     ? tr("bonus_lost_title", { score: state.securedScore })
     : tr(won ? "victory_title" : "defeat_title", { score: state.score });
   const body = won && bonusRun
-    ? tr("bonus_cashout_body", { fields: bonusFields })
+    ? tr("bonus_cashout_body", { fields: bonusFields, score: state.score })
     : !won && bonusRun
-      ? tr("bonus_lost_body", { score: state.score, secured: state.securedScore })
+      ? tr("bonus_lost_body", { fields: bonusFields, score: state.score })
       : tr(won ? "victory_body" : "defeat_body", { field: state.round, total: TOTAL_ROUNDS });
   return `
     <div class="result-panel ${won ? "is-victory" : "is-defeat"}">
       <img class="result-cat-image ${won ? "is-victory" : ""} ${petTypeClass()}" src="${petGuideImageUrl(!won)}" alt="" />
-      <h2>${escapeHtml(title)}</h2>
-      <p>${escapeHtml(body)}</p>
+      <h2 data-memory-result-score="${state.score}">${escapeHtml(title)}</h2>
+      <p ${bonusRun ? `data-memory-completed-bonus="${bonusFields}"` : ""}>${escapeHtml(body)}</p>
       <p>${escapeHtml(tr("best_result", { score: state.bestScore }))}</p>
       <p class="reward-line" role="status" aria-live="polite" aria-atomic="true">${escapeHtml(rewardText())}</p>
       <div class="result-actions">
@@ -519,11 +519,17 @@ function renderRunProgress(): string {
   if (state.round <= TOTAL_ROUNDS || state.phase === "won" || state.phase === "failed") {
     return renderFarmProgress();
   }
+  const choice = state.phase === "choice";
+  const goalPoints = sequenceLengthForRound(state.round + (choice ? 1 : 0));
 
   return `
     <div class="bonus-progress" aria-label="${escapeHtml(tr("bonus_field_title", { field: bonusFieldNumber() }))}">
-      <span>🔥 ${escapeHtml(tr("bonus_field_title", { field: bonusFieldNumber() }))}</span>
-      <strong>${escapeHtml(tr("bonus_at_risk", { points: bonusPointsAtRisk() }))}</strong>
+      <span>🔥 ${escapeHtml(tr("bonus_field_title", { field: bonusFieldNumber() }))}<br />
+        <span data-memory-secured>${escapeHtml(tr("secured_score", { score: state.securedScore }))}</span></span>
+      <strong><span data-memory-at-risk>${escapeHtml(tr("bonus_at_risk", { points: bonusPointsAtRisk() }))}</span><br />
+        <small data-memory-next-goal>${escapeHtml(tr(choice ? "next_goal" : "field_goal", {
+          points: goalPoints, total: state.securedScore + goalPoints
+        }))}</small></strong>
     </div>
   `;
 }

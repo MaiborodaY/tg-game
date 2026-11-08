@@ -280,10 +280,8 @@ export function handleCellInput(state: GameState, cellIndex: number): { state: G
     ...state,
     phase: choice ? "choice" : "success",
     score: nextScore,
-    securedScore: state.round === TOTAL_ROUNDS ? nextScore : state.securedScore,
-    bestScore: bonusRound
-      ? state.bestScore
-      : Math.max(state.bestScore, nextScore),
+    securedScore: state.round >= TOTAL_ROUNDS ? nextScore : state.securedScore,
+    bestScore: Math.max(state.bestScore, nextScore),
     hp,
     inputIndex: nextInputIndex,
     creditedStepsThisRound,

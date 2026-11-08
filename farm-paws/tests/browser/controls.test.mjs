@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createRequire } from "node:module";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
@@ -20,7 +22,8 @@ before(async () => {
     baseUrl = server.resolvedUrls.local[0];
     console.log(JSON.stringify({ pid: process.pid, baseUrl, startedAt: new Date().toISOString() }));
   }
-  browser = await chromium.launch({ channel: "chrome", headless: true });
+  browser = await chromium.launch({ headless: true, ...(process.env.FARM_PAWS_CHROME_PATH
+    ? { executablePath: process.env.FARM_PAWS_CHROME_PATH } : { channel: "chrome" }) });
 });
 
 after(async () => {
@@ -28,11 +31,12 @@ after(async () => {
   await server?.close();
 });
 
-async function gamePage(t, game) {
+async function gamePage(t, game, { finishResponse = { ok: true, xpReward: 0 } } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   t.after(() => context.close());
   const page = await context.newPage();
   const requests = { starts: 0, finishes: 0 };
+  const finishPayloads = [];
   await page.clock.install();
   await page.route("https://telegram.org/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
   await page.route("**/api/farm-paws/start", route => {
@@ -41,7 +45,8 @@ async function gamePage(t, game) {
   });
   await page.route("**/api/farm-paws/finish", route => {
     requests.finishes++;
-    return route.fulfill({ json: { ok: true, xpReward: 0 } });
+    finishPayloads.push(route.request().postDataJSON());
+    return route.fulfill({ json: finishResponse });
   });
   await page.addInitScript(() => {
     Math.random = () => 0;
@@ -74,8 +79,79 @@ async function gamePage(t, game) {
   await page.locator(game === "tetris" ? "[data-tetris-action='primary']" : "[data-action='start']").click();
   await page.waitForSelector(game === "tetris" ? "[data-tetris-screen][data-phase='playing']" : ".status-line");
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
-  return { page, context, requests };
+  return { page, context, requests, finishPayloads };
 }
+
+test("Memory banks each completed bonus and submits only the preserved score after a later loss", { timeout: 120_000 }, async t => {
+  const { page, requests, finishPayloads } = await gamePage(t, "farm-paws", {
+    finishResponse: { ok: true, xpReward: 30, bestScore: 38 }
+  });
+  await page.evaluate(() => {
+    window.__memoryRoute = [];
+    let previousCell = null;
+    new MutationObserver(() => {
+      const active = document.querySelector(".plot-button.is-active[data-cell]");
+      const cell = active ? Number(active.getAttribute("data-cell")) : null;
+      if (cell !== null && cell !== previousCell) window.__memoryRoute.push(cell);
+      previousCell = cell;
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+  });
+  const showRoute = async () => {
+    await page.evaluate(() => { window.__memoryRoute = []; });
+    const briefing = page.locator("[data-action='start-briefed-round']");
+    if (await briefing.count()) await briefing.click();
+    await page.clock.runFor(6000);
+    await page.waitForSelector("[data-cell]:not([disabled])");
+    const route = await page.evaluate(() => window.__memoryRoute);
+    assert.ok(route.length > 0, "the route is read from the actual displayed cells");
+    return await page.locator(".field-mode-chip").getAttribute("data-mode") === "reverse" ? route.reverse() : route;
+  };
+  for (let round = 1; round <= 7; round++) {
+    for (const cell of await showRoute()) await page.locator(`[data-cell='${cell}']`).click();
+    if (round < 7) await page.clock.runFor(900);
+  }
+  assert.equal(await page.locator(".score-pill > span").innerText(), "31");
+  assert.match(await page.locator(".risk-panel [data-memory-secured]").innerText(), /\b31\b/u);
+  assert.match(await page.locator(".risk-panel [data-memory-next-goal]").innerText(), /\+7.*38/su);
+  assert.deepEqual(requests, { starts: 1, finishes: 0 });
+  await page.locator("[data-action='risk']").click();
+  for (const cell of await showRoute()) await page.locator(`[data-cell='${cell}']`).click();
+  assert.equal(await page.locator(".score-pill > span").innerText(), "38");
+  assert.match(await page.locator(".risk-panel [data-memory-secured]").innerText(), /\b38\b/u);
+  assert.match(await page.locator(".risk-panel [data-memory-next-goal]").innerText(), /\+8.*46/su);
+  assert.equal(await page.evaluate(() => localStorage.getItem("farm-paws-best-score-v2")), "38");
+  assert.deepEqual(requests, { starts: 1, finishes: 0 });
+  const artifacts = process.env.FARM_PAWS_BROWSER_ARTIFACTS;
+  if (artifacts) {
+    await mkdir(artifacts, { recursive: true });
+    await page.screenshot({ path: join(artifacts, "memory-choice-38-target-46.png"), fullPage: true });
+  }
+  await page.locator("[data-action='risk']").click();
+  const route = await showRoute();
+  assert.match(await page.locator(".bonus-progress [data-memory-next-goal]").innerText(), /\+8.*46/su);
+  await page.locator(`[data-cell='${route[0]}']`).click();
+  assert.equal(await page.locator(".score-pill > span").innerText(), "39");
+  assert.match(await page.locator(".bonus-progress [data-memory-secured]").innerText(), /\b38\b/u);
+  assert.match(await page.locator(".bonus-progress [data-memory-at-risk]").innerText(), /\+1\b/u);
+  assert.equal(await page.evaluate(() => localStorage.getItem("farm-paws-best-score-v2")), "38",
+    "a partial bonus does not raise the record");
+  const wrongCell = (route[1] + 1) % 9;
+  for (let mistake = 0; mistake < 3; mistake++) await page.locator(`[data-cell='${wrongCell}']`).click();
+  await page.locator(".reward-line", { hasText: "+30 XP" }).waitFor();
+  assert.match(await page.locator("[data-memory-result-score]").innerText(), /\b38\b/u);
+  assert.match(await page.locator("[data-memory-completed-bonus]").innerText(), /\b1\b/u);
+  assert.match(await page.locator(".result-panel").innerText(), /38.*сохран|сохран.*38/isu);
+  assert.match(await page.locator(".result-panel").innerText(), /Лучший результат: 38/u);
+  assert.equal(await page.evaluate(() => localStorage.getItem("farm-paws-best-score-v2")), "38");
+  assert.deepEqual(requests, { starts: 1, finishes: 1 });
+  assert.equal(finishPayloads[0].game, "farm_paws");
+  assert.equal(finishPayloads[0].runId, "controls-qa");
+  assert.equal(finishPayloads[0].score, 38);
+  assert.equal(finishPayloads[0].round, 9); assert.equal(finishPayloads[0].hpLeft, 0);
+  await page.clock.runFor(2000);
+  assert.equal(requests.finishes, 1, "completed bonus checkpoints grant no extra finish or reward");
+  if (artifacts) await page.screenshot({ path: join(artifacts, "memory-failed-next-bonus-preserved-38.png"), fullPage: true });
+});
 
 test("Tetris keeps repeating the held control after a second finger releases rotate", async t => {
   const { page, context, requests } = await gamePage(t, "tetris");

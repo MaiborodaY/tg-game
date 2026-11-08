@@ -3,6 +3,20 @@
 Farm Paws, Snake and Tetris share `/api/farm-paws/start` and
 `/api/farm-paws/finish` and the bot's daily attempt limit.
 
+## Memory bonus checkpoints (2026-11-08)
+
+- Clearing all seven base fields protects 31 points. Each fully cleared bonus
+  field then banks its points too: 38 after the first, 46 after the second.
+  Losing all hearts removes only the unfinished field's partial points.
+- Completed bonus fields advance the local best; partial bonus progress does not.
+  Choice and play screens show the protected score, the next/current field's
+  reward and target total, and the current field's points at risk. Results count
+  completed bonus fields only and show the actual protected final score.
+- Protection applies within the current run. Server saving still happens only on
+  the existing terminal/cash-out path, with no extra round write or game session.
+  Version 1, API/storage, existing rankings, the 30 XP cap and five daily attempts
+  remain unchanged, as do scoring units, base rounds, bonus lengths and scent replay.
+
 ## Fair retry package (2026-10-28)
 
 - Snake enters the board after a confirmed start, then waits for a direction key,
