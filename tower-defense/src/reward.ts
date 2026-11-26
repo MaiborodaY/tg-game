@@ -1,3 +1,4 @@
+import { rankedAuth } from "./rankedAuth.ts";
 import {
   CAMPAIGN_MODE_ID,
   CONTENT_VERSION,
@@ -285,7 +286,7 @@ export async function fetchMiniAppProfile(
     const { response, data } = await postJson(
       TOWER_DEFENSE_BOOTSTRAP_URL,
       JSON.stringify({
-        init_data: boundedInitData,
+        ...rankedAuth(boundedInitData),
         client_release_id: TOWER_DEFENSE_CLIENT_RELEASE_ID,
       }),
       options,
@@ -316,7 +317,7 @@ export async function startMiniAppReward(
       return Object.freeze({ ok: false, error: "invalid_start_selection" });
     }
     const body = JSON.stringify({
-      init_data: boundedInitData,
+      ...rankedAuth(boundedInitData),
       game_id: "td",
       client_content_version: CONTENT_VERSION,
       client_protocol_version: RANKED_RUN_CONTRACT_VERSION,
@@ -374,7 +375,7 @@ export async function recordMiniAppCheckpoint(
     const { response, data } = await postJson(
       TOWER_DEFENSE_CHECKPOINT_URL,
       JSON.stringify({
-        init_data: boundedInitData,
+        ...rankedAuth(boundedInitData),
         run_id: bootstrap.reward.runId,
         token: bootstrap.reward.token,
         run_revision: runRevision,
@@ -430,7 +431,7 @@ export async function restartMiniAppRun(
     const { response, data } = await postJson(
       TOWER_DEFENSE_RESTART_URL,
       JSON.stringify({
-        init_data: boundedInitData,
+        ...rankedAuth(boundedInitData),
         run_id: bootstrap.reward.runId,
         token: bootstrap.reward.token,
         run_revision: runRevision,
@@ -491,7 +492,7 @@ export async function purchaseMiniAppDailyAttempts(
   try {
     const { response, data } = await postJson(
       TOWER_DEFENSE_PURCHASE_ATTEMPTS_URL,
-      JSON.stringify({ init_data: boundedInitData, request_id: boundedRequestId }),
+      JSON.stringify({ ...rankedAuth(boundedInitData), request_id: boundedRequestId }),
       options,
     );
     const success = parseAttemptPurchaseSuccess(data);

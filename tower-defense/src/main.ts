@@ -179,7 +179,8 @@ let locale = readStoredLocale(storage) ?? detectLocale(legacyLaunch.payload?.lan
 const pendingStartButton = document.getElementById("intro-start");
 if (pendingStartButton instanceof HTMLButtonElement) pendingStartButton.disabled = true;
 
-const launchDecision = decideRewardLaunch(legacyLaunch, telegram.initData);
+const woliTicket = typeof history.state?.woliTd === "string" ? history.state.woliTd : "";
+const launchDecision = decideRewardLaunch(legacyLaunch, woliTicket || telegram.initData);
 const isMiniAppLaunch = launchDecision.kind === "miniapp";
 let previewContentEnabled = shouldExposePreviewContent(import.meta.env.DEV, launchDecision.kind);
 const leaderboardClient = launchDecision.kind === "miniapp"
@@ -196,7 +197,8 @@ let attemptPurchaseState: AttemptPurchaseUiState = "offer";
 let attemptPurchaseError: string | null = null;
 let attemptPurchaseBalanceCrystals = 0;
 if (launchDecision.kind === "miniapp") {
-  let cachedBootstrap = loadMiniAppBootstrap(session);
+  // A WoLi launch can select a different browser character; resume the run returned by its server.
+  let cachedBootstrap = woliTicket ? null : loadMiniAppBootstrap(session);
   if (cachedBootstrap && readFlag(storage, "td-reward-used-v1:" + cachedBootstrap.reward.runId)) {
     clearMiniAppReward(session);
     cachedBootstrap = null;

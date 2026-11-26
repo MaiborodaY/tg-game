@@ -1,3 +1,4 @@
+import { rankedAuth } from "./rankedAuth.ts";
 import { HERO_IDS, isHeroId } from "./game/heroes.ts";
 import {
   CAMPAIGN_MODE_ID,
@@ -295,7 +296,7 @@ async function requestLeaderboard(
           "content-type": "application/json",
         }),
         body: JSON.stringify({
-          init_data: initData,
+          ...rankedAuth(initData),
           level_id: levelId,
           mode_id: modeId,
           stats_version: 4,

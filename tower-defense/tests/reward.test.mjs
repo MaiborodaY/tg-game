@@ -94,6 +94,23 @@ test("launch decision keeps legacy rewards, uses Mini App auth, and leaves plain
   assert.equal(decideRewardLaunch(parseLaunchParams("?run_id=broken"), "query_id=telegram").kind, "error");
 });
 
+test("WoLi tavern launch selects ranked mode and sends only the TD credential to bootstrap", async () => {
+  const ticket = "tdw1.character.incarnation.expiry.signature";
+  const launch = decideRewardLaunch(parseLaunchParams("https://game.example/td/"), ticket);
+  assert.equal(launch.kind, "miniapp");
+  const result = await fetchMiniAppProfile(launch.initData, {
+    fetch: async (url, init) => {
+      assert.equal(url, TOWER_DEFENSE_BOOTSTRAP_URL);
+      const body = JSON.parse(init.body);
+      assert.equal(body.woli_ticket, ticket);
+      assert.equal(body.init_data, undefined);
+      return response({ ok: true, game_id: "td", content_version: 2, run_contract_version: 3,
+        profile: miniAppStartBody().profile, active_run: null });
+    },
+  });
+  assert.equal(result.ok, true);
+});
+
 test("read-only bootstrap returns profile and active binding without creating a run", async () => {
   const requests = [];
   const profile = miniAppStartBody().profile;
