@@ -10,6 +10,7 @@ import { farmBackDecision, shouldEnableFarmClosingConfirmation } from "./farmNav
 import { type FarmPawsLang, type FarmPawsTextKey, tfp } from "./i18n";
 import { match3Copy } from "./match3I18n";
 import { createPetMatch3Round, playPetMatch3Swap, type PetMatch3Cascade } from "./match3Rules.js";
+import { loadMatch3BestScore, saveMatch3BestScore } from "./storage";
 
 type Match3ControllerOptions = {
   lang: FarmPawsLang;
@@ -179,7 +180,7 @@ export function mountMatch3Controller(root: HTMLElement, { lang, onBack }: Match
     phase = "starting";
     reward.hidden = true;
     syncControls();
-    const session = await startFarmPawsRun(0, "match3");
+    const session = await startFarmPawsRun(loadMatch3BestScore(), "match3");
     if (destroyed) return;
     run = session;
     const seed = session.mode === "local" ? crypto.getRandomValues(new Uint32Array(1))[0] : session.seed;
@@ -191,6 +192,7 @@ export function mountMatch3Controller(root: HTMLElement, { lang, onBack }: Match
       syncControls();
       return;
     }
+    if (session.mode === "server") saveMatch3BestScore(session.bestScore);
     round = newRound;
     moves.length = 0;
     selected = -1;
@@ -325,6 +327,9 @@ export function mountMatch3Controller(root: HTMLElement, { lang, onBack }: Match
     syncControls();
     const result = await finishFarmPawsRun(run, pendingPayload);
     if (destroyed) return;
+    if (result.ok && result.mode === "server" && result.bestScore !== null) {
+      saveMatch3BestScore(result.bestScore);
+    }
     phase = result.ok ? "saved" : "retry-save";
     reward.textContent = resultText(result);
     syncControls();

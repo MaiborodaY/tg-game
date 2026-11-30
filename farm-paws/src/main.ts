@@ -39,6 +39,7 @@ import { type SnakeController, mountSnakeController } from "./snakeController";
 import { type TetrisController, mountTetrisController } from "./tetrisController";
 import {
   loadBestScore,
+  loadMatch3BestScore,
   loadSnakeBestScore,
   loadTetrisBestScore,
   saveBestScore
@@ -360,7 +361,7 @@ function renderGamePicker(): string {
           <span class="game-choice-copy">
             <strong>${escapeHtml(tr("match3_title"))}</strong>
             <small>${escapeHtml(tr("match3_description"))}</small>
-            <span class="game-choice-meta">${escapeHtml(tr("open_game"))}</span>
+            <span class="game-choice-meta">${escapeHtml(tr("open_game"))} · ${escapeHtml(tr("best_result", { score: loadMatch3BestScore() }))}</span>
           </span>
           <span class="game-choice-arrow" aria-hidden="true">›</span>
         </button>

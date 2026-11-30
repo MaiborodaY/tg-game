@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createRequire } from "node:module";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
@@ -81,6 +81,48 @@ async function gamePage(t, game, { finishResponse = { ok: true, xpReward: 0 } } 
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
   return { page, context, requests, finishPayloads };
 }
+
+test("Match 3 keeps the confirmed best score on the game picker after reopening", { timeout: 30_000 }, async t => {
+  const vector = JSON.parse(await readFile(new URL("../match3Vector.json", import.meta.url), "utf8"));
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce"
+  });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  let starts = 0;
+  await page.route("https://telegram.org/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
+  await page.route("**/api/farm-paws/start", route => {
+    starts++;
+    return route.fulfill({ json: { ok: true, runId: "match3-record-qa", seed: vector.seed,
+      lang: "ru", dailyLimit: 5, dailyStarts: 1, bestScore: 18 } });
+  });
+  await page.route("**/api/farm-paws/finish", route => route.fulfill({
+    json: { ok: true, bestScore: 30, xpReward: 45 }
+  }));
+  await page.addInitScript(() => {
+    window.Telegram = { WebApp: { initData: "match3-record-qa" } };
+  });
+
+  await page.goto(baseUrl);
+  const card = page.locator("[data-action='open-match3']");
+  const meta = card.locator(".game-choice-meta");
+  assert.match(await meta.textContent(), /Лучший результат: 0$/u);
+  await card.click();
+  await page.locator("[data-match3-start]").click();
+  await page.waitForFunction(() => window.localStorage.getItem("farm-paws-match3-best-score-v1") === "18");
+
+  for (const [from, to] of vector.moves) {
+    await page.locator(`[data-match3-cell="${from}"][aria-disabled="false"]`).click();
+    await page.locator(`[data-match3-cell="${to}"][aria-disabled="false"]`).click();
+  }
+  await page.getByText("Питомец получил +45 XP", { exact: true }).waitFor();
+  await page.locator("[data-match3-back]").click();
+  assert.match(await meta.textContent(), /Лучший результат: 30$/u);
+
+  await page.reload();
+  assert.match(await meta.textContent(), /Лучший результат: 30$/u);
+  assert.equal(starts, 1);
+});
 
 test("Memory banks each completed bonus and submits only the preserved score after a later loss", { timeout: 120_000 }, async t => {
   const { page, requests, finishPayloads } = await gamePage(t, "farm-paws", {
