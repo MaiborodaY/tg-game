@@ -1,7 +1,17 @@
 # Pet minigames
 
-Farm Paws, Snake and Tetris share `/api/farm-paws/start` and
+Farm Paws, Snake, Tetris and Match-3 share `/api/farm-paws/start` and
 `/api/farm-paws/finish` and the bot's daily attempt limit.
+
+## Match-3
+
+- A round has twelve moves to collect twelve apples and twelve yarn balls.
+  Swap adjacent tiles by tapping them. The board shows each cascade and fall.
+- Telegram rounds take their seed from the server. Finish sends the accepted
+  swaps and shows the XP returned by the bot. Retry keeps the same run and moves.
+- `src/match3Rules.js` is the same rules module as `work-bot/src/PetMatch3.js`.
+  Keep both copies and the test vector in sync. Publish after work-bot supports
+  the new game and migration `0374` has been applied.
 
 ## Memory bonus checkpoints (2026-11-08)
 

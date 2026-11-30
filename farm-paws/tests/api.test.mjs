@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import { createServer } from "vite";
@@ -165,6 +166,35 @@ test("Tetris uses the shared start/finish endpoints with its game discriminator"
     round: 3,
     hpLeft: 0,
     durationMs: 42_000
+  });
+});
+
+test("Match-3 sends the verified round as swaps and displays server XP", async () => {
+  setTelegramInitData("signed-match3-init-data");
+  const vector = JSON.parse(readFileSync(new URL("./match3Vector.json", import.meta.url), "utf8"));
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body) });
+    if (String(url).endsWith("/start")) {
+      return jsonResponse({ ok: true, runId: "match3-run", seed: vector.seed, dailyLimit: 5, dailyStarts: 1 });
+    }
+    return jsonResponse({ ok: true, xpReward: vector.expected.score, petXp: 94 });
+  };
+
+  const session = await api.startFarmPawsRun(0, "match3");
+  assert.equal(session.seed, vector.seed);
+  assert.equal(session.dailyStarts, 1);
+  const finish = await api.finishFarmPawsRun(session, {
+    score: 0, round: 0, hpLeft: 0, durationMs: 10_000, moves: vector.moves
+  });
+  assert.equal(finish.ok, true);
+  assert.equal(finish.xpReward, vector.expected.score);
+  assert.equal(calls[0].url, "/api/farm-paws/start");
+  assert.equal(calls[0].body.game, "match3");
+  assert.equal(calls[1].url, "/api/farm-paws/finish");
+  assert.deepEqual(calls[1].body, {
+    initData: "signed-match3-init-data", game: "match3", runId: "match3-run",
+    durationMs: 10_000, moves: vector.moves
   });
 });
 

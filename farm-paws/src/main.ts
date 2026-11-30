@@ -34,6 +34,7 @@ import {
   initialFarmPawsLang,
   tfp
 } from "./i18n";
+import { mountMatch3Controller } from "./match3Controller";
 import { type SnakeController, mountSnakeController } from "./snakeController";
 import { type TetrisController, mountTetrisController } from "./tetrisController";
 import {
@@ -43,7 +44,21 @@ import {
   saveBestScore
 } from "./storage";
 
-type AppScreen = "games" | "farm-paws" | "snake" | "tetris";
+type AppScreen = "games" | "farm-paws" | "snake" | "tetris" | "match3";
+
+const screenTitles: Record<AppScreen, FarmPawsTextKey> = {
+  games: "games_app_title",
+  "farm-paws": "app_title",
+  snake: "snake_title",
+  tetris: "tetris_title",
+  match3: "match3_title"
+};
+
+const gameMounts = {
+  snake: '<div class="snake-mount" data-snake-root></div>',
+  tetris: '<div class="tetris-mount" data-tetris-root></div>',
+  match3: '<div class="match3-mount" data-match3-root></div>'
+};
 
 type TelegramWebApp = {
   initData?: string;
@@ -79,6 +94,7 @@ let activeLang: FarmPawsLang = initialFarmPawsLang();
 let appScreen: AppScreen = "games";
 let snakeController: SnakeController | null = null;
 let tetrisController: TetrisController | null = null;
+let match3Controller: ReturnType<typeof mountMatch3Controller> | null = null;
 
 let state: GameState = createInitialState(loadBestScore());
 let activeStep: ActiveStep = null;
@@ -178,32 +194,25 @@ function render(): void {
   snakeController = null;
   tetrisController?.destroy();
   tetrisController = null;
+  match3Controller?.destroy();
+  match3Controller = null;
   document.documentElement.lang = activeLang;
-  document.title = appScreen === "games"
-    ? tr("games_app_title")
-    : tr(appScreen === "snake"
-      ? "snake_title"
-      : appScreen === "tetris"
-        ? "tetris_title"
-        : "app_title");
+  document.title = tr(screenTitles[appScreen]);
   const cardClasses = [
     "game-card",
     appScreen === "games" ? "is-game-picker" : "",
     appScreen === "snake" ? "is-snake" : "",
     appScreen === "tetris" ? "is-tetris" : "",
+    appScreen === "match3" ? "is-match3" : "",
     appScreen === "farm-paws" && state.phase === "failed" ? "is-failed" : "",
     appScreen === "farm-paws" && state.phase === "won" ? "is-victory" : "",
     appScreen === "farm-paws" && state.phase === "choice" ? "is-choice" : ""
   ].filter(Boolean).join(" ");
   const screenContent = appScreen === "games"
     ? renderGamePicker()
-    : appScreen === "snake"
-      ? '<div class="snake-mount" data-snake-root></div>'
-      : appScreen === "tetris"
-        ? '<div class="tetris-mount" data-tetris-root></div>'
-      : state.phase === "idle"
-        ? renderStartScreen()
-        : renderGameScreen();
+    : appScreen === "farm-paws"
+      ? (state.phase === "idle" ? renderStartScreen() : renderGameScreen())
+      : gameMounts[appScreen];
 
   appRoot.innerHTML = `
     <main class="phone-shell">
@@ -245,12 +254,24 @@ function render(): void {
     return;
   }
 
+  if (appScreen === "match3") {
+    const match3Root = appRoot.querySelector<HTMLElement>("[data-match3-root]");
+    if (!match3Root) throw new Error("Match 3 root was not found.");
+    match3Controller = mountMatch3Controller(match3Root, {
+      lang: activeLang,
+      onBack: showGamePicker
+    });
+    return;
+  }
+
   appRoot.querySelector<HTMLButtonElement>("[data-action='open-farm-paws']")
     ?.addEventListener("click", openFarmPaws);
   appRoot.querySelector<HTMLButtonElement>("[data-action='open-snake']")
     ?.addEventListener("click", openSnake);
   appRoot.querySelector<HTMLButtonElement>("[data-action='open-tetris']")
     ?.addEventListener("click", openTetris);
+  appRoot.querySelector<HTMLButtonElement>("[data-action='open-match3']")
+    ?.addEventListener("click", openMatch3);
   appRoot.querySelector<HTMLButtonElement>("[data-action='games']")
     ?.addEventListener("click", handleFarmBackToGames);
   appRoot.querySelector<HTMLButtonElement>("[data-action='start']")?.addEventListener("click", beginGame);
@@ -331,6 +352,15 @@ function renderGamePicker(): string {
             <strong>${escapeHtml(tr("tetris_title"))}</strong>
             <small>${escapeHtml(tr("tetris_description"))}</small>
             <span class="game-choice-meta">${escapeHtml(tr("open_game"))} · ${escapeHtml(tr("best_result", { score: loadTetrisBestScore() }))}</span>
+          </span>
+          <span class="game-choice-arrow" aria-hidden="true">›</span>
+        </button>
+        <button class="game-choice-card is-match3" data-action="open-match3" type="button">
+          <span class="game-choice-icon" aria-hidden="true">🧶</span>
+          <span class="game-choice-copy">
+            <strong>${escapeHtml(tr("match3_title"))}</strong>
+            <small>${escapeHtml(tr("match3_description"))}</small>
+            <span class="game-choice-meta">${escapeHtml(tr("open_game"))}</span>
           </span>
           <span class="game-choice-arrow" aria-hidden="true">›</span>
         </button>
@@ -990,6 +1020,13 @@ function openTetris(): void {
   window.scrollTo(0, 0);
 }
 
+function openMatch3(): void {
+  stopCurrentScreen();
+  appScreen = "match3";
+  render();
+  window.scrollTo(0, 0);
+}
+
 function showGamePicker(): void {
   stopCurrentScreen();
   appScreen = "games";
@@ -1023,6 +1060,8 @@ function stopCurrentScreen(): void {
   snakeController = null;
   tetrisController?.destroy();
   tetrisController = null;
+  match3Controller?.destroy();
+  match3Controller = null;
 }
 
 function startBlockedText(run: FarmPawsRunSession): string {

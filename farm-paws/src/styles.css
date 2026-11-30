@@ -75,7 +75,7 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 13px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -137,6 +137,10 @@ button {
 
 .game-choice-card.is-tetris {
   background: linear-gradient(135deg, #dce8f7, #ddd2ef 55%, #f6dda9);
+}
+
+.game-choice-card.is-match3 {
+  background: linear-gradient(135deg, #fbe1bf, #efd5e4 58%, #e6dff3);
 }
 
 .game-choice-card:hover {

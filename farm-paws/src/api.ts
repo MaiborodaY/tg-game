@@ -1,12 +1,13 @@
 import { type FarmPawsLang, initialFarmPawsLang, normalizeFarmPawsLang } from "./i18n";
 import type { SnakeMapId } from "./snakeState";
 
-export type FarmPawsGame = "farm_paws" | "snake" | "tetris";
+export type FarmPawsGame = "farm_paws" | "snake" | "tetris" | "match3";
 
 export type FarmPawsRunSession = {
   mode: "local" | "server" | "blocked";
   game: FarmPawsGame;
   mapId?: SnakeMapId;
+  seed?: number;
   runId: string | null;
   bestScore: number;
   error: string | null;
@@ -23,6 +24,7 @@ export type FarmPawsFinishPayload = {
   round: number;
   hpLeft: number;
   durationMs: number;
+  moves?: [number, number][];
 };
 
 export type FarmPawsFinishResult = {
@@ -58,6 +60,7 @@ type ApiStartResponse = {
   daily_starts?: number;
   mapId?: SnakeMapId;
   map_id?: SnakeMapId;
+  seed?: unknown;
 };
 
 type ApiFinishResponse = {
@@ -121,11 +124,17 @@ export async function startFarmPawsRun(
       );
     }
 
+    const seed = game === "match3" ? match3Seed(response.seed) : undefined;
+    if (game === "match3" && seed === undefined) {
+      return blockedSession(localBestScore, game, "start_failed", "start_unavailable", response);
+    }
+
     pendingStarts.delete(game);
     return {
       mode: "server",
       game,
       ...(game === "snake" ? { mapId: response.mapId ?? response.map_id ?? mapId } : {}),
+      ...(seed === undefined ? {} : { seed }),
       runId,
       bestScore: normalizedScore(response.bestScore ?? response.best_score ?? localBestScore),
       error: null,
@@ -186,10 +195,10 @@ export async function finishFarmPawsRun(
       initData,
       game: session.game,
       runId: session.runId,
-      score: payload.score,
-      round: payload.round,
-      hpLeft: payload.hpLeft,
-      durationMs: payload.durationMs
+      durationMs: payload.durationMs,
+      ...(session.game === "match3" ? { moves: payload.moves } : {
+        score: payload.score, round: payload.round, hpLeft: payload.hpLeft
+      })
     });
 
     if (!response.ok) {
@@ -319,6 +328,13 @@ function normalizedNullableScore(value: number | undefined): number | null {
 
 function normalizedScore(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+}
+
+function match3Seed(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0xffffffff) {
+    return value;
+  }
+  return undefined;
 }
 
 function normalizedText(value: unknown): string | null {
